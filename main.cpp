@@ -14,23 +14,20 @@ const int gameWidth = 800;
 const int gameHeight = 600;
 const float paddleSpeed = 400.f;
 const float paddleOffsetWall = 10.f;
-const float time_step = 0.017f; // Approximately 60 FPS
+const float time_step = 0.017f;
+
+// Ball parameters
+sf::Vector2f ball_velocity;
+bool is_player_serving = true;
+const float initial_velocity_x = 100.f;
+const float initial_velocity_y = 60.f;
+const float velocity_multiplier = 1.1f;
 
 // Objects of the game
 sf::CircleShape ball;
 sf::RectangleShape paddles[2];
 
-void init() {
-    // Set size and origin of paddles
-    for (sf::RectangleShape& p : paddles) {
-        p.setSize(paddleSize);
-        p.setOrigin(paddleSize / 2.f);
-    }
-
-    // Set size and origin of ball
-    ball.setRadius(ballRadius);
-    ball.setOrigin(ballRadius, ballRadius);
-
+void reset() {
     // Reset paddle positions
     paddles[0].setPosition(
         paddleOffsetWall + paddleSize.x / 2.f,
@@ -44,6 +41,26 @@ void init() {
 
     // Reset ball position
     ball.setPosition(gameWidth / 2.f, gameHeight / 2.f);
+
+    // Reset ball velocity
+    ball_velocity = {
+        (is_player_serving ? initial_velocity_x : -initial_velocity_x),
+        initial_velocity_y
+    };
+}
+
+void init() {
+    // Set size and origin of paddles
+    for (sf::RectangleShape& p : paddles) {
+        p.setSize(paddleSize);
+        p.setOrigin(paddleSize / 2.f);
+    }
+
+    // Set size and origin of ball
+    ball.setRadius(ballRadius);
+    ball.setOrigin(ballRadius, ballRadius);
+
+    reset();
 }
 
 void update(float dt) {
@@ -61,6 +78,37 @@ void update(float dt) {
     paddles[0].move(
         sf::Vector2f(0.f, direction * paddleSpeed * dt)
     );
+
+    // Move the ball
+    ball.move(ball_velocity * dt);
+
+    // Check ball collision
+    const float bx = ball.getPosition().x;
+    const float by = ball.getPosition().y;
+
+    if (by > gameHeight) {
+        // Bottom wall
+        ball_velocity.x *= velocity_multiplier;
+        ball_velocity.y *= -velocity_multiplier;
+        ball.move(sf::Vector2f(0.f, -10.f));
+
+    }
+    else if (by < 0) {
+        // Top wall
+        ball_velocity.x *= velocity_multiplier;
+        ball_velocity.y *= -velocity_multiplier;
+        ball.move(sf::Vector2f(0.f, 10.f));
+
+    }
+    else if (bx > gameWidth) {
+        // Right wall
+        reset();
+
+    }
+    else if (bx < 0) {
+        // Left wall
+        reset();
+    }
 }
 
 void render(sf::RenderWindow& window) {
