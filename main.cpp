@@ -1,10 +1,12 @@
 #include <SFML/Graphics.hpp>
+#include <string>
+#include <iostream>
 
 const sf::Keyboard::Key controls[4] = {
-    sf::Keyboard::A,    // Player1 UP
-    sf::Keyboard::Z,    // Player1 Down
-    sf::Keyboard::Up,   // Player2 UP
-    sf::Keyboard::Down  // Player2 Down
+    sf::Keyboard::A,    // Player 1 UP
+    sf::Keyboard::Z,    // Player 1 DOWN
+    sf::Keyboard::Up,   // Player 2 UP
+    sf::Keyboard::Down  // Player 2 DOWN
 };
 
 // Parameters
@@ -23,33 +25,45 @@ const float initial_velocity_x = 100.f;
 const float initial_velocity_y = 60.f;
 const float velocity_multiplier = 1.1f;
 
-// Objects of the game
+// Game objects
 sf::CircleShape ball;
 sf::RectangleShape paddles[2];
+
+// Score variables
+sf::Font font;
+sf::Text text;
+int player1Score = 0;
+int player2Score = 0;
 
 void reset() {
     // Reset paddle positions
     paddles[0].setPosition(
         paddleOffsetWall + paddleSize.x / 2.f,
-        gameHeight / 2.f
-    );
+        gameHeight / 2.f);
 
     paddles[1].setPosition(
         gameWidth - paddleOffsetWall - paddleSize.x / 2.f,
-        gameHeight / 2.f
-    );
+        gameHeight / 2.f);
 
-    // Reset ball position
+    // Reset ball position and velocity
     ball.setPosition(gameWidth / 2.f, gameHeight / 2.f);
 
-    // Reset ball velocity
     ball_velocity = {
-        (is_player_serving ? initial_velocity_x : -initial_velocity_x),
+        is_player_serving ? initial_velocity_x : -initial_velocity_x,
         initial_velocity_y
     };
+
+    // Update score text
+    text.setString(std::to_string(player1Score) + " : " +
+        std::to_string(player2Score));
+
+    // Keep score centred
+    text.setPosition(
+        (gameWidth * .5f) - (text.getLocalBounds().width * .5f),
+        0.f);
 }
 
-void init() {
+bool init() {
     // Set size and origin of paddles
     for (sf::RectangleShape& p : paddles) {
         p.setSize(paddleSize);
@@ -60,117 +74,158 @@ void init() {
     ball.setRadius(ballRadius);
     ball.setOrigin(ballRadius, ballRadius);
 
+    // Load font
+    if (!font.loadFromFile("resources/fonts/RobotoMono-Regular.ttf")) {
+        std::cerr << "Failed to load font!" << std::endl;
+        return false;
+    }
+
+    text.setFont(font);
+    text.setCharacterSize(24);
+
     reset();
+    return true;
 }
 
 void update(float dt) {
-    // Handle paddle movement
-    float direction = 0.0f;
+    // Player 1 movement
+    float direction = 0.f;
 
-    if (sf::Keyboard::isKeyPressed(controls[0])) {
+    if (sf::Keyboard::isKeyPressed(controls[0]))
         direction--;
-    }
 
-    if (sf::Keyboard::isKeyPressed(controls[1])) {
+    if (sf::Keyboard::isKeyPressed(controls[1]))
         direction++;
+
+    paddles[0].move(0.f, direction * paddleSpeed * dt);
+
+    // Player 2 movement
+    direction = 0.f;
+
+    if (sf::Keyboard::isKeyPressed(controls[2]))
+        direction--;
+
+    if (sf::Keyboard::isKeyPressed(controls[3]))
+        direction++;
+
+    paddles[1].move(0.f, direction * paddleSpeed * dt);
+
+    // Keep paddles inside the window
+    for (sf::RectangleShape& p : paddles) {
+        if (p.getPosition().y < paddleSize.y / 2.f)
+            p.setPosition(p.getPosition().x, paddleSize.y / 2.f);
+
+        if (p.getPosition().y > gameHeight - paddleSize.y / 2.f)
+            p.setPosition(p.getPosition().x,
+                gameHeight - paddleSize.y / 2.f);
     }
 
-    paddles[0].move(
-        sf::Vector2f(0.f, direction * paddleSpeed * dt)
-    );
-
-    // Move the ball
+    // Move ball
     ball.move(ball_velocity * dt);
 
-    // Check ball collision
     const float bx = ball.getPosition().x;
     const float by = ball.getPosition().y;
 
-    if (by > gameHeight) {
-        // Bottom wall
+    // Bottom wall collision
+    if (by > gameHeight - ballRadius) {
         ball_velocity.x *= velocity_multiplier;
         ball_velocity.y *= -velocity_multiplier;
-        ball.move(sf::Vector2f(0.f, -10.f));
-
+        ball.setPosition(bx, gameHeight - ballRadius);
     }
-    else if (by < 0) {
-        // Top wall
+
+    // Top wall collision
+    else if (by < ballRadius) {
         ball_velocity.x *= velocity_multiplier;
         ball_velocity.y *= -velocity_multiplier;
-        ball.move(sf::Vector2f(0.f, 10.f));
-
+        ball.setPosition(bx, ballRadius);
     }
-    else if (bx > gameWidth) {
-        // Right wall
+
+    // Left paddle collision
+    if (ball_velocity.x < 0 &&
+        ball.getGlobalBounds().intersects(paddles[0].getGlobalBounds())) {
+        ball_velocity.x *= -velocity_multiplier;
+        ball_velocity.y *= velocity_multiplier;
+
+        ball.setPosition(
+            paddles[0].getPosition().x + paddleSize.x / 2.f + ballRadius,
+            ball.getPosition().y);
+    }
+
+    // Right paddle collision
+    else if (ball_velocity.x > 0 &&
+        ball.getGlobalBounds().intersects(paddles[1].getGlobalBounds())) {
+        ball_velocity.x *= -velocity_multiplier;
+        ball_velocity.y *= velocity_multiplier;
+
+        ball.setPosition(
+            paddles[1].getPosition().x - paddleSize.x / 2.f - ballRadius,
+            ball.getPosition().y);
+    }
+
+    // Right scoring wall
+    if (ball.getPosition().x > gameWidth) {
+        player1Score++;
+        is_player_serving = false;
         reset();
-
     }
-    else if (bx < 0) {
-        // Left wall
+
+    // Left scoring wall
+    else if (ball.getPosition().x < 0) {
+        player2Score++;
+        is_player_serving = true;
         reset();
     }
 }
 
 void render(sf::RenderWindow& window) {
-    // Draw everything
     window.draw(paddles[0]);
     window.draw(paddles[1]);
     window.draw(ball);
+    window.draw(text);
 }
 
 void clean() {
-    // Free up memory if necessary
+    // No manually allocated memory to free
 }
 
 int main() {
-    // Create the window
     sf::RenderWindow window(
-        sf::VideoMode(gameWidth, gameHeight), "PONG"
-    );
+        sf::VideoMode(gameWidth, gameHeight), "PONG");
 
     window.setVerticalSyncEnabled(false);
 
-    // Initialise game objects
-    init();
+    if (!init())
+        return 1;
 
     sf::Clock clock;
 
     while (window.isOpen()) {
-        // Calculate delta time
         const float dt = clock.restart().asSeconds();
 
-        // Handle window events
         sf::Event event;
-
         while (window.pollEvent(event)) {
-            if (event.type == sf::Event::Closed) {
+            if (event.type == sf::Event::Closed)
                 window.close();
-            }
         }
 
-        if (!window.isOpen()) {
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Escape))
+            window.close();
+
+        if (!window.isOpen())
             break;
-        }
 
-        // Update game logic
         update(dt);
 
-        // Clear and render
         window.clear();
         render(window);
-
-        // Display completed frame
         window.display();
 
-        // Limit the framerate
         sf::Time elapsed = clock.getElapsedTime();
 
-        if (elapsed < sf::seconds(time_step)) {
+        if (elapsed < sf::seconds(time_step))
             sf::sleep(sf::seconds(time_step) - elapsed);
-        }
     }
 
     clean();
-
     return 0;
 }
